@@ -50,6 +50,7 @@ import yesman.epicfight.api.animation.types.EntityState;
 import yesman.epicfight.api.animation.types.MovementAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.utils.TimePairList;
+import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.utils.math.MathUtils;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.api.utils.math.Vec3f;
@@ -431,8 +432,6 @@ public class ParCoolAnimations {
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
                 .addProperty(StaticAnimationProperty.ON_ITEM_CHANGE_EVENT, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK_WHEN_ITEM_CHANGED, Side.CLIENT))
                 .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
-                .newTimePair(0.0F, 100.0F)
-                    .addStateRemoveOld(EntityState.CAN_USE_ITEM, false)
         );
 
         BIPED_CAT_LEAP = builder.nextAccessor("biped/cat_leap", (accessor) ->
@@ -1214,6 +1213,22 @@ public class ParCoolAnimations {
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
                 .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
         );
+    }
+
+    public static boolean isClingAction(AssetAccessor<? extends StaticAnimation> animation) {
+        return animation == BIPED_CLING_START
+            || animation == BIPED_CLING_START_INNER_CORNER
+            || animation == BIPED_CLING_START_OUTER_CORNER
+            || animation == BIPED_CLING_MOVE_LEFT
+            || animation == BIPED_CLING_MOVE_RIGHT
+            || animation == BIPED_CLING_MOVE_LEFT_INNER_CORNER1
+            || animation == BIPED_CLING_MOVE_LEFT_INNER_CORNER2
+            || animation == BIPED_CLING_MOVE_RIGHT_INNER_CORNER1
+            || animation == BIPED_CLING_MOVE_RIGHT_INNER_CORNER2
+            || animation == BIPED_CLING_MOVE_LEFT_OUTER_CORNER1
+            || animation == BIPED_CLING_MOVE_LEFT_OUTER_CORNER2
+            || animation == BIPED_CLING_MOVE_RIGHT_OUTER_CORNER1
+            || animation == BIPED_CLING_MOVE_RIGHT_OUTER_CORNER2;
     }
 
     public static class ReusableSources {

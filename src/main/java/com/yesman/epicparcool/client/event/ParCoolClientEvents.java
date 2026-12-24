@@ -55,10 +55,6 @@ public class ParCoolClientEvents {
 	public static void onSetup(FMLClientSetupEvent event) {
 		PARCOOL_ANIMATOR_MAPPING.clear();
 		
-		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.CHARGE_JUMP, (action, parkourability, livingMotionUpdateEvent) -> {
-			livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.CAT_LEAP_PREPARATION);
-		});
-		
 		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.HANG_ON, (action, parkourability, livingMotionUpdateEvent) -> {
 			livingMotionUpdateEvent.getPlayerPatch().getAnimator().getVariables().getSharedVariable(ParCoolAnimations.CLING_TYPE).ifPresentOrElse((clingDirection) -> {
 				if (clingDirection == ClingType.OUTER_CORNER) {
@@ -93,6 +89,14 @@ public class ParCoolClientEvents {
 			}
 		});
 		
+		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.POLE_CLIMB, (action, parkourability, livingMotionUpdateEvent) -> {
+			livingMotionUpdateEvent.setMotion(LivingMotions.CLIMB);
+		});
+
+		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.GRAPPLE, (action, parkourability, livingMotionUpdateEvent) -> {
+			livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.HANG_DOWN);
+		});
+
 		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.SLIDE_DOWN, (action, parkourability, livingMotionUpdateEvent) -> {
 			Vec3 wall = ((SlideDown)action).getWallVec(1.0F);
 			
@@ -112,7 +116,7 @@ public class ParCoolClientEvents {
 		});
 		
 		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.HORIZONTAL_WALL_RUN, (action, parkourability, livingMotionUpdateEvent) -> {
-			if (!Boolean.TRUE.equals(((ParCoolMixinHorizontalWallRunAccessor)action).getLeftToWall().get())) {
+			if (((ParCoolMixinHorizontalWallRunAccessor)action).getLeftToWall().getOrDefaultIfNull(false)) {
 				livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.WALL_RUNNING_RIGHT);
 			} else {
 				livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.WALL_RUNNING_LEFT);
@@ -120,7 +124,7 @@ public class ParCoolClientEvents {
 		});
 		
 		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.FAST_RUN, (action, parkourability, livingMotionUpdateEvent) -> {
-			if (livingMotionUpdateEvent.getMotion() == LivingMotions.RUN) {
+			if (livingMotionUpdateEvent.getMotion() == LivingMotions.RUN && !livingMotionUpdateEvent.getPlayerPatch().getOriginal().isUsingItem()) {
 				livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.FAST_RUN);
 			}
 		});
@@ -141,6 +145,10 @@ public class ParCoolClientEvents {
 			if (Boolean.FALSE.equals(((ParCoolMixinHideInBlockAccessor)action).getStanding().get())) {
 				livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.HIDE_IN_BLOCK_HORIZONTAL);
 			}
+		});
+
+		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.CHARGE_JUMP, (action, parkourability, livingMotionUpdateEvent) -> {
+			livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.CAT_LEAP_PREPARATION);
 		});
 		
 		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.RIDE_ZIPLINE, (action, parkourability, livingMotionUpdateEvent) -> {
@@ -174,12 +182,6 @@ public class ParCoolClientEvents {
 				livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.RIDE_ZIPLINE_SIDE);
 			}
 		});
-		
-		/**
-		PARCOOL_ANIMATOR_MAPPING.put(ParCoolActions.CRAWL, (action, parkourability, livingMotionUpdateEvent) -> {
-			livingMotionUpdateEvent.setMotion(ParcoolLivingMotions.CRAWL);
-		});
-		**/
 	}
 
 	public static void skillExecute(SkillCastEvent skillexecuteevent) {
@@ -319,6 +321,7 @@ public class ParCoolClientEvents {
 			event.getInput().down = false;
 			event.getInput().forwardImpulse = 0.0F;
 			event.getInput().leftImpulse = 0.0F;
+			event.getEntity().setDeltaMovement(0, 0, 0);
 		}
 	}
 

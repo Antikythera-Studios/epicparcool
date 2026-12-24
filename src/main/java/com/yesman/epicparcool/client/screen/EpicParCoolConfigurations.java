@@ -2,34 +2,26 @@ package com.yesman.epicparcool.client.screen;
 
 import com.alrex.parcool.ParCool;
 import com.alrex.parcool.common.stamina.StaminaTypes;
-import com.yesman.epicparcool.EpicParCool;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.StringRepresentable;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jetbrains.annotations.Nullable;
 import yesman.epicfight.client.gui.datapack.screen.MessageScreen;
-import yesman.epicfight.client.gui.datapack.widgets.ResizableComponent.HorizontalSizing;
-import yesman.epicfight.client.gui.datapack.widgets.Static;
-import yesman.epicfight.client.gui.screen.config.EpicFightSettingScreen;
 import yesman.epicfight.client.gui.widgets.*;
 import yesman.epicfight.client.gui.widgets.common.AnchoredWidget;
-import yesman.epicfight.config.ClientConfig;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 import static yesman.epicfight.generated.LangKeys.*;
 
@@ -44,6 +36,11 @@ public class EpicParCoolConfigurations extends Screen {
 
     @Nullable
 	private final Screen parentScreen;
+    /// ParCool keeps this setting in the world, so only its host can change it.
+    private final boolean editable;
+    private final String savedStaminaType;
+    private String staminaType;
+
     private final AnchoredButton saveButton;
     private final AnchoredButton discardButton;
 
@@ -58,15 +55,17 @@ public class EpicParCoolConfigurations extends Screen {
 		this.parentScreen = screen;
         this.minecraft = screen == null ? Minecraft.getInstance() : screen.getMinecraft();
 
+        this.editable = this.minecraft.hasSingleplayerServer();
+        this.savedStaminaType = this.minecraft.level == null ? StaminaTypes.PARCOOL_STAMINA.id().toString() : ParCool.getConfig().server().staminaType.get();
+        this.staminaType = this.savedStaminaType;
+
         this.saveButton = AnchoredButton.buttonBuilder(
             Component.translatable(GUI_WIDGET_COMMON_SAVE),
             button -> {
-                List<Runnable> toSave = new ArrayList<>();
-                List<Runnable> toDiscard = new ArrayList<>();
-                ClientConfig.checkUnsaved(toSave, toDiscard);
-
-                for (Runnable runnable : toSave) {
-                    runnable.run();
+                if (this.editable && this.isChanged()) {
+                    ModConfigSpec.ConfigValue<String> config = ParCool.getConfig().server().staminaType;
+                    config.set(this.staminaType);
+                    config.save();
                 }
 
                 this.minecraft.setScreen(this.parentScreen);
@@ -83,30 +82,7 @@ public class EpicParCoolConfigurations extends Screen {
 
         this.discardButton = AnchoredButton.buttonBuilder(
             Component.translatable(GUI_WIDGET_COMMON_DISCARD),
-            button -> {
-                List<Runnable> toSave = new ArrayList<>();
-                List<Runnable> toDiscard = new ArrayList<> ();
-                ClientConfig.checkUnsaved(toSave, toDiscard);
-
-                if (!toSave.isEmpty() && !toDiscard.isEmpty()) {
-                    this.minecraft.setScreen(new MessageScreen<>(
-                        "",
-                        Component.translatable(GUI_MESSAGE_SETTINGS_DISCARD_CHANGES_NOTIFICATION),
-                        this,
-                        button$2 -> {
-                            toDiscard.forEach(Runnable::run);
-                            this.minecraft.setScreen(this.parentScreen);
-                        },
-                        button$2 -> {
-                            this.minecraft.setScreen(this);
-                        },
-                        180,
-                        0
-                    ).autoCalculateHeight());
-                } else {
-                    this.minecraft.setScreen(this.parentScreen);
-                }
-            }
+            button -> this.leave(Component.translatable(GUI_MESSAGE_SETTINGS_DISCARD_CHANGES_NOTIFICATION))
         )
         .xParams(10, 100)
         .yParams(10, 20)
@@ -119,6 +95,24 @@ public class EpicParCoolConfigurations extends Screen {
 
         widgetTable = new WidgetTable(this, 10, 0, 5, 10, AnchoredWidget.HorizontalAnchorType.LEFT_RIGHT, AnchoredWidget.VerticalAnchorType.TOP_BOTTOM, 21);
         textBox = new TextBox(this.minecraft.font, 10, 0, 5, 40, AnchoredWidget.HorizontalAnchorType.RIGHT_WIDTH, AnchoredWidget.VerticalAnchorType.TOP_BOTTOM, Component.empty());
+
+        ComboBox<String> staminaTypeBox = new ComboBox<>(
+            this,
+            minecraft.font,
+            10,
+            100,
+            0,
+            15,
+            AnchoredWidget.HorizontalAnchorType.RIGHT_WIDTH,
+            AnchoredWidget.VerticalAnchorType.TOP_HEIGHT,
+            () -> this.staminaType,
+            value -> this.staminaType = value,
+            8,
+            Component.translatable("gui.epicparcool.widget.config_screen.stamina_source"),
+            STAMINA_TYPE_IDS,
+            value -> Component.translatable("gui.epicparcool.widget.stamina_source." + ResourceLocation.parse(value).getPath()).getString()
+        );
+        staminaTypeBox.active = this.editable;
 
         widgetTable
             .newRow()
@@ -138,28 +132,11 @@ public class EpicParCoolConfigurations extends Screen {
                         this::getFocusedWidgetFromTable
                     )
                 )
-                .addWidget(
-                    new ComboBox<>(
-                        this,
-                        minecraft.font,
-                        10,
-                        100,
-                        0,
-                        15,
-                        AnchoredWidget.HorizontalAnchorType.RIGHT_WIDTH,
-                        AnchoredWidget.VerticalAnchorType.TOP_HEIGHT,
-                        () -> ParCool.getConfig().server().staminaType.get(),
-                        value -> ParCool.getConfig().server().staminaType.set(value),
-                        8,
-                        Component.translatable("gui.epicparcool.widget.config_screen.stamina_source"),
-                        STAMINA_TYPE_IDS,
-                        value -> Component.translatable("gui.epicparcool.widget.stamina_source." + ResourceLocation.parse(value).getPath()).getString()
-                    )
-                );
+                .addWidget(staminaTypeBox);
 
         this.widgetTable.initialize(false);
 	}
-	
+
 	@Override
 	protected void init() {
         this.addRenderableWidget(this.saveButton);
@@ -183,9 +160,11 @@ public class EpicParCoolConfigurations extends Screen {
 
 	@Override
 	public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
-		Component warning = Component.translatable("gui.epicparcool.config_screen.warn");
 		super.render(guiGraphics, mouseX, mouseY, partialTicks);
-		guiGraphics.drawString(this.font, warning, 6, this.height - 50, 16777215);
+
+		if (!this.editable) {
+			guiGraphics.drawString(this.font, Component.translatable("gui.epicparcool.config_screen.warn"), 6, this.height - 50, 16777215);
+		}
 	}
 
     @Nullable
@@ -208,27 +187,27 @@ public class EpicParCoolConfigurations extends Screen {
 
 	@Override
 	public void onClose() {
-        List<Runnable> toSave = new ArrayList<>();
-        List<Runnable> toDiscard = new ArrayList<>();
-        ClientConfig.checkUnsaved(toSave, toDiscard);
-
-        if (!toSave.isEmpty() && !toDiscard.isEmpty()) {
-            this.minecraft.setScreen(new MessageScreen<> (
-                "",
-                Component.translatable(GUI_MESSAGE_SETTINGS_UNSAVED_CHANGES_NOTIFICATION),
-                this,
-                button -> {
-                    toDiscard.forEach(Runnable::run);
-                    this.minecraft.setScreen(this.parentScreen);
-                },
-                button -> {
-                    this.minecraft.setScreen(this);
-                },
-                180,
-                0
-            ).autoCalculateHeight());
-        } else {
-            this.minecraft.setScreen(this.parentScreen);
-        }
+        this.leave(Component.translatable(GUI_MESSAGE_SETTINGS_UNSAVED_CHANGES_NOTIFICATION));
 	}
+
+    private boolean isChanged() {
+        return !Objects.equals(this.staminaType, this.savedStaminaType);
+    }
+
+    private void leave(Component notification) {
+        if (!this.isChanged()) {
+            this.minecraft.setScreen(this.parentScreen);
+            return;
+        }
+
+        this.minecraft.setScreen(new MessageScreen<>(
+            "",
+            notification,
+            this,
+            button -> this.minecraft.setScreen(this.parentScreen),
+            button -> this.minecraft.setScreen(this),
+            180,
+            0
+        ).autoCalculateHeight());
+    }
 }

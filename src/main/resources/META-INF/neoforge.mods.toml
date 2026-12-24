@@ -32,14 +32,14 @@ config="${mod_id}.mixins.json"
 
 [[dependencies.${mod_id}]]
     modId="epicfight"
-    mandatory=true
+    type="required"
     versionRange="${epicfight_version_range}"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
     modId="parcool"
-    mandatory=true
+    type="required"
     versionRange="${parcool_version_range}"
     ordering="NONE"
     side="BOTH"

@@ -26,6 +26,8 @@ import com.yesman.epicparcool.ParCoolUtils;
 import com.yesman.epicparcool.ParcoolLivingMotions;
 import com.yesman.epicparcool.animations.ParCoolAnimations;
 import com.yesman.epicparcool.mixin.ParCoolMixinBreakfallAccessor;
+import com.yesman.epicparcool.mixin.ParCoolMixinChargeJumpAccessor;
+import com.yesman.epicparcool.mixin.ParCoolMixinTrickJumpAccessor;
 import com.yesman.epicparcool.mixin.ParCoolMixinVaultAccessor;
 import com.yesman.epicparcool.mixin.ParCoolMixinWallJumpAccessor;
 
@@ -74,13 +76,11 @@ public class ParCoolEvents {
         });
 
         PARCOOL_ACTION_START_MAPPING.put(TrickJump.class, (playerpatch, startEvent) -> {
-            LocalPlayer clientPlayer = (LocalPlayer)startEvent.getPlayer();
-
-            if (clientPlayer.input.forwardImpulse < 0.0F) {
-                return ParCoolAnimations.BIPED_FLIP_BACKWARD;
-            } else {
-                return ParCoolAnimations.BIPED_FLIP_FOWARD;
-            }
+            return switch (((ParCoolMixinTrickJumpAccessor)startEvent.getAction()).getTrickType().getOrDefaultIfNull(TrickJump.Type.STRIDE)) {
+                case FORWARD -> ParCoolAnimations.BIPED_FLIP_FOWARD;
+                case BACK -> ParCoolAnimations.BIPED_FLIP_BACKWARD;
+                case STRIDE -> null;
+            };
         });
 
         PARCOOL_ACTION_START_MAPPING.put(HangDown.class, (playerpatch, startEvent) -> {
@@ -129,10 +129,6 @@ public class ParCoolEvents {
             return ParCoolAnimations.BIPED_CLIMB_UP_NO_ACTION;
         });
 
-        PARCOOL_ACTION_START_MAPPING.put(ChargeJump.class, (playerpatch, startEvent) -> {
-            return ParCoolAnimations.BIPED_CAT_LEAP;
-        });
-
         PARCOOL_ACTION_START_MAPPING.put(Dodge.class, (playerpatch, startEvent) -> {
             LocalPlayer clientPlayer = (LocalPlayer)startEvent.getPlayer();
             AnimationAccessor<? extends StaticAnimation> rollAnimation = ParCoolAnimations.BIPED_ROLL_FORWARD;
@@ -145,8 +141,6 @@ public class ParCoolEvents {
                 rollAnimation = ParCoolAnimations.BIPED_ROLL_BACKWARD;
             }
 
-            playerpatch.setStamina(playerpatch.getStamina() - EpicFightSkills.ROLL.get().getConsumption());
-
             return rollAnimation;
         });
 
@@ -155,11 +149,10 @@ public class ParCoolEvents {
         });
 
         PARCOOL_ACTION_CANCEL_EVENTS.put(ClimbUp.class, (playerpatch, action) -> {
-            if (playerpatch.getEntityState().inaction()) {
-                return true;
-            }
+            Parkourability parkourability = Parkourability.get(playerpatch.getOriginal());
 
-            return false;
+            return playerpatch.getEntityState().inaction()
+                || (parkourability.permit(ParCoolActions.WALL_JUMP) && parkourability.get(ParCoolActions.WALL_JUMP).canStart());
         });
 
         PARCOOL_ACTION_CANCEL_EVENTS.put(Vault.class, (playerpatch, action) -> {
@@ -190,7 +183,6 @@ public class ParCoolEvents {
 
                     switch (animType) {
                     case 0 -> {
-                        //entitypatch.playAnimationSynchronized(ParCoolAnimations.BIPED_JUMP_FROM_BAR_START, 0.0f);
                     }
                     case 1 -> {
                         playerpatch.getAnimator().getVariables().getSharedVariable(ParCoolAnimations.CLIFF_Y_ROT).ifPresent((yRot) -> {
@@ -297,8 +289,6 @@ public class ParCoolEvents {
             event.getAnimator().addLivingAnimation(ParcoolLivingMotions.HIDE_IN_BLOCK_HORIZONTAL, ParCoolAnimations.BIPED_HIDE_IN_BLOCK_HORIZONTAL);
             event.getAnimator().addLivingAnimation(ParcoolLivingMotions.RIDE_ZIPLINE_FORWARD, ParCoolAnimations.BIPED_RIDE_ZIPLINE_FORWARD);
             event.getAnimator().addLivingAnimation(ParcoolLivingMotions.RIDE_ZIPLINE_SIDE, ParCoolAnimations.BIPED_RIDE_ZIPLINE_SIDE);
-
-            //event.getAnimator().addLivingAnimation(ParcoolLivingMotions.CRAWL, ParCoolAnimations.BIPED_CRAWL);
         }
     }
 
@@ -323,6 +313,10 @@ public class ParCoolEvents {
             if (animation != null) {
                 entitypatch.playAnimationSynchronized(animation, 0.0F);
             }
+        }
+
+        if (event.getAction() instanceof Dodge && entitypatch != null && !entitypatch.isLogicalClient() && entitypatch.isEpicFightMode() && !entitypatch.getOriginal().isCreative()) {
+            entitypatch.setStamina(entitypatch.getStamina() - EpicFightSkills.ROLL.get().getConsumption());
         }
 
         if (event.getAction().getClass() == HangOn.class) {
@@ -353,6 +347,14 @@ public class ParCoolEvents {
     public static void onParCoolActionEvent$FinishEvent(ParCoolActionEvent.Finish.Post event) {
         if (event.getAction().getClass() == HangOn.class) {
             event.getPlayer().setForcedPose(null);
+        }
+
+        if (event.getAction() instanceof ChargeJump && event.getPlayer().isLocalPlayer() && ((ParCoolMixinChargeJumpAccessor)event.getAction()).getJumpTriggered().getOrDefaultIfNull(false)) {
+            PlayerPatch<?> playerpatch = EpicFightCapabilities.getEntityPatch(event.getPlayer(), PlayerPatch.class);
+
+            if (playerpatch != null && playerpatch.isEpicFightMode()) {
+                playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_CAT_LEAP, 0.0F);
+            }
         }
     }
 }

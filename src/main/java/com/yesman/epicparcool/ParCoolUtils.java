@@ -2,6 +2,7 @@ package com.yesman.epicparcool;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
@@ -38,6 +39,7 @@ import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.utils.ParseUtil;
 import yesman.epicfight.api.utils.math.MathUtils;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch;
 
 public class ParCoolUtils {
@@ -58,6 +60,40 @@ public class ParCoolUtils {
 		return (float)VectorUtil.toYawDegree(idealLookVec.yRot((float) differenceAngle));
 	};
 	
+	public static boolean isEpicFightMode(Player player) {
+		PlayerPatch<?> playerpatch = EpicFightCapabilities.getEntityPatch(player, PlayerPatch.class);
+		return playerpatch != null && playerpatch.isEpicFightMode();
+	}
+
+	/// Whether an animation that moves the player by itself is playing in battle mode.
+	public static boolean isPlayingActionAnimation(Player player) {
+		PlayerPatch<?> playerpatch = EpicFightCapabilities.getEntityPatch(player, PlayerPatch.class);
+
+		return playerpatch != null
+			&& playerpatch.isEpicFightMode()
+			&& playerpatch.getEntityState().inaction()
+			&& playerpatch.getAnimator().getPlayerFor(null).getRealAnimation().get() instanceof ActionAnimation;
+	}
+
+	/// Whether the player is grabbing a ledge, or moving along it, in battle mode.
+	public static boolean isPlayingClingAction(Player player) {
+		return isPlayingActionAnimation(player)
+			&& ParCoolAnimations.isClingAction(EpicFightCapabilities.getEntityPatch(player, PlayerPatch.class).getAnimator().getPlayerFor(null).getRealAnimation());
+	}
+
+	/// Lets an [ActionAnimation] move the player instead of the position ParCool enforces.
+	public static Supplier<Vec3> yieldToActionAnimation(Player player, Supplier<Vec3> movePoint) {
+		return () -> isPlayingActionAnimation(player) ? null : movePoint.get();
+	}
+
+	/// Keeps the height the cling animations put the player at, as ParCool hangs lower than their hands reach.
+	public static Supplier<Vec3> keepClingHeight(Player player, Supplier<Vec3> movePoint) {
+		return () -> {
+			Vec3 point = movePoint.get();
+			return point != null && isEpicFightMode(player) ? new Vec3(point.x, player.getY(), point.z) : point;
+		};
+	}
+
 	public static boolean isOrthogonalToBar(HangDown action) {
 		return action.getBlendFactorOrthogonalToBar(1.0F) > 0.5F;
 	}
