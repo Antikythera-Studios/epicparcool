@@ -11,16 +11,16 @@ import yesman.epicfight.client.ClientEngine;
 
 @Mixin(value = ChargeJump.class)
 public class ParCoolMixinChargeJump {
-	
 	@Redirect(
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/minecraft/client/player/LocalPlayer;isShiftKeyDown()Z"
+			target = "Lnet/minecraft/client/player/LocalPlayer;isShiftKeyDown()Z",
+			remap = true
 		),
-		method = "onClientTick(Lnet/minecraft/world/entity/player/Player;Lcom/alrex/parcool/common/capability/Parkourability;Lcom/alrex/parcool/common/capability/IStamina;)V",
+		method = "isInputActive()Z",
 		remap = false
 	)
-	private boolean epicparcool_isShiftKeyDown(LocalPlayer self) {
+	private boolean epicparcool$isShiftKeyDown(LocalPlayer self) {
 		if (ClientEngine.getInstance().controlEngine.moverToggling()) {
 			return true;
 		}

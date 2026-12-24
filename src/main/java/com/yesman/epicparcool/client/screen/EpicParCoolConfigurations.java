@@ -1,66 +1,85 @@
 package com.yesman.epicparcool.client.screen;
 
-import com.alrex.parcool.common.capability.IStamina;
-import com.alrex.parcool.config.ParCoolConfig;
-import com.yesman.epicparcool.EpicParCool;
+import java.util.List;
+
+import com.alrex.parcool.ParCool;
+import com.alrex.parcool.common.stamina.StaminaTypes;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import yesman.epicfight.api.utils.ParseUtil;
-import yesman.epicfight.client.gui.datapack.widgets.ResizableComponent.HorizontalSizing;
-import yesman.epicfight.client.gui.datapack.widgets.Static;
-import yesman.epicfight.client.gui.widgets.EpicFightOptionList;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.common.ForgeConfigSpec;
 
-@OnlyIn(Dist.CLIENT)
 public class EpicParCoolConfigurations extends Screen {
-	protected final Screen parentScreen;
-	private EpicFightOptionList optionsList;
-	private static final IStamina.Type[] STAMINA_TYPE_ENUMS = IStamina.Type.values();
-	
+	private static final List<String> STAMINA_TYPE_IDS = List.of(
+		StaminaTypes.NONE_STAMINA.id().toString(),
+		StaminaTypes.PARCOOL_STAMINA.id().toString(),
+		StaminaTypes.HUNGER_STAMINA.id().toString(),
+		"epicfight:epicfight"
+	);
+
+	private final Screen parentScreen;
+	private String staminaType;
+
 	public EpicParCoolConfigurations(Screen screen) {
 		super(Component.translatable("gui.epicparcool.config_screen.title"));
-		
+
 		this.parentScreen = screen;
 	}
-	
+
 	@Override
 	protected void init() {
-		this.optionsList = new EpicFightOptionList(this.minecraft, this.width, this.height, 32, this.height - 32, 25);
-		
-		Button staminaSource = Button.builder(Component.translatable("gui." + EpicParCool.MODID + ".stamina_source." + ParseUtil.toLowerCase(ParCoolConfig.Client.StaminaType.get().name())), (button) -> {
-			IStamina.Type nextValue = STAMINA_TYPE_ENUMS[(ParCoolConfig.Client.StaminaType.get().ordinal() + 1) % STAMINA_TYPE_ENUMS.length];
-			ParCoolConfig.Client.StaminaType.set(nextValue);
-			button.setMessage(Component.translatable("gui." + EpicParCool.MODID + ".stamina_source." + ParseUtil.toLowerCase(nextValue.name())));
-		}).pos(this.width - 170, this.height / 4 - 8).size(80, 20).build();
-		
-		this.optionsList.addSmall(new Static(this, 100, 100, 0, 15, HorizontalSizing.LEFT_WIDTH, null, "gui." + EpicParCool.MODID + ".config_screen.stamina_source"), staminaSource);
-		
-		this.addRenderableWidget(this.optionsList);
-		
-		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, (button) -> {
-			ParCoolConfig.Client.StaminaType.save();
-			this.onClose();
-		}).bounds(this.width / 2 - 100, this.height - 28, 200, 20).build());
+		if (this.staminaType == null) {
+			this.staminaType = this.minecraft.level == null ? StaminaTypes.PARCOOL_STAMINA.id().toString() : ParCool.getConfig().server().staminaType.get();
+		}
+
+		CycleButton<String> staminaTypeButton = CycleButton.<String>builder(value -> Component.translatable("gui.epicparcool.widget.stamina_source." + ResourceLocation.tryParse(value).getPath()))
+			.withValues(STAMINA_TYPE_IDS)
+			.withInitialValue(this.staminaType)
+			.withTooltip(value -> Tooltip.create(Component.translatable("gui.epicparcool.tooltip.config_screen.stamina_source")))
+			.create(this.width / 2 - 100, 50, 200, 20, Component.translatable("gui.epicparcool.widget.config_screen.stamina_source"), (button, value) -> this.staminaType = value);
+
+		staminaTypeButton.active = this.isEditable();
+
+		this.addRenderableWidget(staminaTypeButton);
+		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.save()).bounds(this.width / 2 - 102, this.height - 28, 100, 20).build());
+		this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, button -> this.onClose()).bounds(this.width / 2 + 2, this.height - 28, 100, 20).build());
 	}
-	
+
 	@Override
 	public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
-		Component warning = Component.translatable("gui.epicparcool.config_screen.warn");
-		
 		this.renderBackground(guiGraphics);
 		guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, 15, 16777215);
-		guiGraphics.drawString(this.font, warning, 6, this.height - 50, 16777215);
-		
+
+		if (!this.isEditable()) {
+			guiGraphics.drawCenteredString(this.font, Component.translatable("gui.epicparcool.config_screen.warn"), this.width / 2, 80, 16777215);
+		}
+
 		super.render(guiGraphics, mouseX, mouseY, partialTicks);
 	}
-	
+
 	@Override
 	public void onClose() {
 		this.minecraft.setScreen(this.parentScreen);
+	}
+
+	/// ParCool keeps this setting in the world, so only its host can change it.
+	private boolean isEditable() {
+		return this.minecraft.hasSingleplayerServer();
+	}
+
+	private void save() {
+		if (this.isEditable()) {
+			ForgeConfigSpec.ConfigValue<String> config = ParCool.getConfig().server().staminaType;
+			config.set(this.staminaType);
+			config.save();
+		}
+
+		this.onClose();
 	}
 }

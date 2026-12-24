@@ -8,6 +8,6 @@ import yesman.epicfight.api.client.animation.Layer;
 
 @Mixin(value = Layer.class)
 public interface EpicFightMixinLayer {
-	@Accessor
-	public LinkAnimation getLinkAnimation();
+	@Accessor(remap = false)
+	LinkAnimation getLinkAnimation();
 }

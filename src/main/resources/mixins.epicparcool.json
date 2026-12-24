@@ -4,20 +4,23 @@
 	"compatibilityLevel": "JAVA_17",
 	"package": "com.yesman.epicparcool.mixin",
 	"client": [
-		"ParCoolMixinKongVaultAnimator",
-		"ParCoolMixinSpeedVaultAnimator",
-		"ParCoolMixinDiveAnimationHostAnimator",
-		"ParCoolMixinHorizontalWallRunAnimator",
+		"EpicFightMixinLayer",
 		"ParCoolMixinChargeJump",
-		"ParCoolMixinHideInBlockAnimator",
-		"EpicFightMixinLayer"
+		"ParCoolMixinClimbUp",
+		"ParCoolMixinHangDown",
+		"ParCoolMixinHangOn"
 	],
 	"mixins": [
-		"ParCoolMixinActionProcessor",
-		"ParCoolMixinAnimation",
-		"ParCoolMixinClingToCliff",
-		"ParCoolMixinClingToCliffAccessor",
-		"ParCoolMixinRideZiplineAccessor"
+		"ParCoolMixinAction",
+		"ParCoolMixinBreakfallAccessor",
+		"ParCoolMixinChargeJumpAccessor",
+		"ParCoolMixinHangDownAccessor",
+		"ParCoolMixinHideInBlockAccessor",
+		"ParCoolMixinHorizontalWallRunAccessor",
+		"ParCoolMixinRideZiplineAccessor",
+		"ParCoolMixinTrickJumpAccessor",
+		"ParCoolMixinVaultAccessor",
+		"ParCoolMixinWallJumpAccessor"
 	],
 	"injector": {
 		"defaultRequire": 1
