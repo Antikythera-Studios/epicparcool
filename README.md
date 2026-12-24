@@ -9,7 +9,7 @@ The official addon that makes [Epic Fight](https://github.com/Antikythera-Studio
 | Minecraft | Mod loader | Epic Fight | ParCool |
 |-----------|------------|------------|---------|
 | 1.21.1 | NeoForge 21.1.248+ | 21.18.0+ | 4.0.2.0+ |
-| 1.20.1 | Forge 47+ | 20.15.5+ | 4.0.2.0+ |
+| 1.20.1 | Forge 47.4.23+ | 20.15.5+ | 4.0.2.0+ |
 
 ## Choosing the stamina source
 
