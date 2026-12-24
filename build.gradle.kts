@@ -128,7 +128,7 @@ publishMods {
 
     dryRun = providers.gradleProperty("publishDryRun").map { it.toBoolean() }.orElse(false)
     type = STABLE
-    displayName = version.toString()
+    displayName = "Epic ParCool $mod_version"
     modLoaders.add("neoforge")
     file = tasks.jar.flatMap { it.archiveFile }
     additionalFiles.from(tasks.named("sourcesJar"))
