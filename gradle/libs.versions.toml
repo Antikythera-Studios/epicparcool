@@ -1,0 +1,21 @@
+[versions]
+minecraft = "1.20.1"
+parchment = "2023.09.03"
+forge = "47.4.32"
+mixin = "0.8.5"
+
+epicfight = "20.15.5-mc1.20.1-forge"
+parcool = "1.20.1-4.0.2.0"
+
+moddevgradle = "2.0.141"
+modPublish = "1.1.0"
+
+[libraries]
+mixin = { module = "org.spongepowered:mixin", version.ref = "mixin" }
+
+epicfight = { module = "maven.modrinth:epic-fight", version.ref = "epicfight" }
+parcool = { module = "maven.modrinth:parcool", version.ref = "parcool" }
+
+[plugins]
+moddevgradle = { id = "net.neoforged.moddev.legacyforge", version.ref = "moddevgradle" }
+publisher = { id = "me.modmuss50.mod-publish-plugin", version.ref = "modPublish" }
