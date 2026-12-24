@@ -10,4 +10,7 @@ import com.alrex.parcool.common.action.impl.Vault;
 public interface ParCoolMixinVaultAccessor {
 	@Accessor(value = "propertyVaultType", remap = false)
 	SynchronizedProperty<?> getVaultType();
+
+	@Accessor(value = "vaultHeight", remap = false)
+	float getVaultHeight();
 }

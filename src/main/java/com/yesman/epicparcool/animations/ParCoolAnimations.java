@@ -3,6 +3,7 @@ package com.yesman.epicparcool.animations;
 import java.util.Optional;
 
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.LivingEntity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -32,11 +33,13 @@ import yesman.epicfight.EpicFight;
 import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
 import yesman.epicfight.api.animation.AnimationManager.AnimationBuilder;
 import yesman.epicfight.api.animation.AnimationManager.AnimationRegistryEvent;
+import yesman.epicfight.api.animation.AnimationPlayer;
 import yesman.epicfight.api.animation.AnimationVariables;
 import yesman.epicfight.api.animation.AnimationVariables.IndependentVariableKey;
 import yesman.epicfight.api.animation.AnimationVariables.SharedVariableKey;
 import yesman.epicfight.api.animation.JointTransform;
 import yesman.epicfight.api.animation.Pose;
+import yesman.epicfight.api.animation.TransformSheet;
 import yesman.epicfight.api.animation.property.AnimationEvent;
 import yesman.epicfight.api.animation.property.AnimationEvent.Side;
 import yesman.epicfight.api.animation.property.AnimationEvent.SimpleEvent;
@@ -49,8 +52,8 @@ import yesman.epicfight.api.animation.types.DynamicAnimation;
 import yesman.epicfight.api.animation.types.EntityState;
 import yesman.epicfight.api.animation.types.MovementAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
-import yesman.epicfight.api.utils.TimePairList;
 import yesman.epicfight.api.asset.AssetAccessor;
+import yesman.epicfight.api.utils.TimePairList;
 import yesman.epicfight.api.utils.math.MathUtils;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.api.utils.math.Vec3f;
@@ -140,6 +143,11 @@ public class ParCoolAnimations {
     public static final IndependentVariableKey<Float> CLIFF_START_Y_ROT = AnimationVariables.unsyncIndependent((animator) -> 0.0F, true);
     public static final IndependentVariableKey<Float> CLIFF_DEST_Y_ROT = AnimationVariables.unsyncIndependent((animator) -> 0.0F, true);
     public static final IndependentVariableKey<Vec3> CLING_DESTINATION = AnimationVariables.unsyncIndependent((animator) -> animator.getEntityPatch().getOriginal().position(), true);
+
+    /// The vaults stop moving the player one tick before they are free to run again
+    private static final float VAULT_MOVE_END = 0.325F;
+    public static final SharedVariableKey<Vec3> VAULT_DESTINATION = AnimationVariables.unsynchShared((animator) -> animator.getEntityPatch().getOriginal().position(), true);
+    public static final SharedVariableKey<Float> VAULT_Y_ROT = AnimationVariables.unsynchShared((animator) -> animator.getEntityPatch().getYRot(), true);
 
     @SubscribeEvent
     public static void registerAnimations(AnimationRegistryEvent event) {
@@ -262,7 +270,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_WALL_JUMP_LEFT_START = builder.nextAccessor("biped/wall_jump_left_start", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -284,7 +292,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_WALL_JUMP_RIGHT_START = builder.nextAccessor("biped/wall_jump_right_start", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -724,8 +732,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_START = builder.nextAccessor("biped/cling_start", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -741,8 +749,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_START_INNER_CORNER = builder.nextAccessor("biped/cling_start_inner_corner", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -760,8 +768,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_START_OUTER_CORNER = builder.nextAccessor("biped/cling_start_outer_corner", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -779,7 +787,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_LEFT = builder.nextAccessor("biped/cling_move_left", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_TARGET_DISTANCE)
@@ -794,7 +802,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_RIGHT = builder.nextAccessor("biped/cling_move_right", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_TARGET_DISTANCE)
@@ -809,8 +817,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_LEFT_INNER_CORNER1 = builder.nextAccessor("biped/cling_move_left_inner_corner1", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -833,8 +841,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_LEFT_INNER_CORNER2 = builder.nextAccessor("biped/cling_move_left_inner_corner2", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -857,8 +865,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_RIGHT_INNER_CORNER1 = builder.nextAccessor("biped/cling_move_right_inner_corner1", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -881,8 +889,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_RIGHT_INNER_CORNER2 = builder.nextAccessor("biped/cling_move_right_inner_corner2", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -905,8 +913,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_LEFT_OUTER_CORNER1 = builder.nextAccessor("biped/cling_move_left_outer_corner1", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -932,8 +940,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_LEFT_OUTER_CORNER2 = builder.nextAccessor("biped/cling_move_left_outer_corner2", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -959,8 +967,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_RIGHT_OUTER_CORNER1 = builder.nextAccessor("biped/cling_move_right_outer_corner1", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -986,8 +994,8 @@ public class ParCoolAnimations {
         );
 
         BIPED_CLING_MOVE_RIGHT_OUTER_CORNER2 = builder.nextAccessor("biped/cling_move_right_outer_corner2", (accessor) ->
-            new ActionAnimation(0.1F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
@@ -1013,63 +1021,93 @@ public class ParCoolAnimations {
         );
 
         BIPED_VAULT_FORWARD = builder.nextAccessor("biped/vault_forward", (accessor) ->
-            new ActionAnimation(0.1F, 0.3F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, 0.3F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.MOVE_VERTICAL, true)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
-                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
-                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
-                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
-                .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
-        );
-
-        BIPED_VAULT_LEFT = builder.nextAccessor("biped/vault_left", (accessor) ->
-            new ActionAnimation(0.1F, 0.3F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.MOVE_VERTICAL, true)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
-                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
-                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
-                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
-                .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
-        );
-
-        BIPED_VAULT_RIGHT = builder.nextAccessor("biped/vault_right", (accessor) ->
-            new ActionAnimation(0.1F, 0.3F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.MOVE_VERTICAL, true)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
-                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
-                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
-                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
-                .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
-        );
-
-        BIPED_HANG_DOWN_INERTIA = builder.nextAccessor("biped/hang_down_inertia", (accessor) ->
-            new ActionAnimation(0.05F, 1.35F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+                .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
                 .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 2)
+                .addProperty(ActionAnimationProperty.MOVE_TIME, TimePairList.create(0.0F, VAULT_MOVE_END))
+                .addProperty(ActionAnimationProperty.DEST_COORD_YROT_PROVIDER, ReusableSources.VAULT_YROT)
                 .addProperty(ActionAnimationProperty.DEST_LOCATION_PROVIDER, (self, entitypatch) -> {
-                    return ParCoolUtils.getHangableBars(entitypatch.getOriginal(), Vec3.ZERO);
+                    return entitypatch.getAnimator().getVariables().getOrDefaultSharedVariable(VAULT_DESTINATION);
+                })
+                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
+                .addEvents(StaticAnimationProperty.ON_END_EVENTS,
+                    SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT),
+                    SimpleEvent.create(ReusableSources.KEEP_RUNNING, Side.LOCAL_CLIENT)
+                )
+        );
+
+        BIPED_VAULT_LEFT = builder.nextAccessor("biped/vault_left", (accessor) ->
+            new ParkourActionAnimation(0.05F, 0.3F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.MOVE_VERTICAL, true)
+                .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
+                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
+                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
+                .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 2)
+                .addProperty(ActionAnimationProperty.MOVE_TIME, TimePairList.create(0.0F, VAULT_MOVE_END))
+                .addProperty(ActionAnimationProperty.DEST_COORD_YROT_PROVIDER, ReusableSources.VAULT_YROT)
+                .addProperty(ActionAnimationProperty.DEST_LOCATION_PROVIDER, (self, entitypatch) -> {
+                    return entitypatch.getAnimator().getVariables().getOrDefaultSharedVariable(VAULT_DESTINATION);
+                })
+                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
+                .addEvents(StaticAnimationProperty.ON_END_EVENTS,
+                    SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT),
+                    SimpleEvent.create(ReusableSources.KEEP_RUNNING, Side.LOCAL_CLIENT)
+                )
+        );
+
+        BIPED_VAULT_RIGHT = builder.nextAccessor("biped/vault_right", (accessor) ->
+            new ParkourActionAnimation(0.05F, 0.3F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.MOVE_VERTICAL, true)
+                .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
+                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
+                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
+                .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 2)
+                .addProperty(ActionAnimationProperty.MOVE_TIME, TimePairList.create(0.0F, VAULT_MOVE_END))
+                .addProperty(ActionAnimationProperty.DEST_COORD_YROT_PROVIDER, ReusableSources.VAULT_YROT)
+                .addProperty(ActionAnimationProperty.DEST_LOCATION_PROVIDER, (self, entitypatch) -> {
+                    return entitypatch.getAnimator().getVariables().getOrDefaultSharedVariable(VAULT_DESTINATION);
+                })
+                .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
+                .addEvents(StaticAnimationProperty.ON_END_EVENTS,
+                    SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT),
+                    SimpleEvent.create(ReusableSources.KEEP_RUNNING, Side.LOCAL_CLIENT)
+                )
+        );
+
+        BIPED_HANG_DOWN_INERTIA = builder.nextAccessor("biped/hang_down_inertia", (accessor) ->
+            new ParkourActionAnimation(0.1F, 1.3F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
+                .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
+                .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
+                .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
+                .addProperty(ActionAnimationProperty.DEST_LOCATION_PROVIDER, (self, entitypatch) -> {
+                    return ParCoolUtils.getHangingOrigin(entitypatch, self.getRealAnimation());
                 })
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
                 .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
         );
 
         BIPED_HANG_DOWN_INERTIA_ORTHOGONAL = builder.nextAccessor("biped/hang_down_inertia_orthogonal", (accessor) ->
-            new ActionAnimation(0.05F, 1.35F, accessor, Armatures.BIPED)
-                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, MoveCoordFunctions.TRACE_ORIGIN_AS_DESTINATION)
+            new ParkourActionAnimation(0.1F, 1.3F, accessor, Armatures.BIPED)
+                .addProperty(ActionAnimationProperty.COORD_SET_BEGIN, ParkourActionAnimation.GLIDE_TO_DESTINATION)
                 .addProperty(ActionAnimationProperty.COORD_SET_TICK, null)
                 .addProperty(ActionAnimationProperty.COORD_GET, MoveCoordFunctions.WORLD_COORD)
-                .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 2)
+                .addProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX, 1)
                 .addProperty(ActionAnimationProperty.DEST_LOCATION_PROVIDER, (self, entitypatch) -> {
-                    return ParCoolUtils.getHangableBars(entitypatch.getOriginal(), Vec3.ZERO);
+                    return ParCoolUtils.getHangingOrigin(entitypatch, self.getRealAnimation());
                 })
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
                 .addEvents(StaticAnimationProperty.ON_END_EVENTS, SimpleEvent.create(Animations.ReusableSources.REVERT_TO_HANDS, Side.CLIENT))
         );
 
         BIPED_JUMP_FROM_BAR_START_ORTHOGONAL = builder.nextAccessor("biped/jump_from_bar_start_orthogonal", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(SimpleEvent.create((entitypatch, animation, param) -> {
@@ -1093,7 +1131,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_JUMP_FROM_BAR_START = builder.nextAccessor("biped/jump_from_bar_start", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(SimpleEvent.create((entitypatch, animation, param) -> {
@@ -1119,7 +1157,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_FORWARD_START = builder.nextAccessor("biped/hang_down_move_start", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT),SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1135,7 +1173,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_FORWARD_CROSS1 = builder.nextAccessor("biped/hang_down_move_cross1", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1155,7 +1193,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_FORWARD_CROSS2 = builder.nextAccessor("biped/hang_down_move_cross2", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1175,7 +1213,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_FORWARD_END1 = builder.nextAccessor("biped/hang_down_move_end1", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1183,7 +1221,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_FORWARD_END2 = builder.nextAccessor("biped/hang_down_move_end2", (accessor) ->
-            new ActionAnimation(0.05F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.05F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1191,7 +1229,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_BACKWARD = builder.nextAccessor("biped/hang_down_move_backward", (accessor) ->
-            new ActionAnimation(0.15F, 0.6F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.15F, 0.6F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1199,7 +1237,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_LEFT = builder.nextAccessor("biped/hang_down_move_left", (accessor) ->
-            new ActionAnimation(0.15F, 0.45F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.15F, 0.45F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1207,7 +1245,7 @@ public class ParCoolAnimations {
         );
 
         BIPED_HANG_DOWN_MOVE_RIGHT = builder.nextAccessor("biped/hang_down_move_right", (accessor) ->
-            new ActionAnimation(0.15F, 0.45F, accessor, Armatures.BIPED)
+            new ParkourActionAnimation(0.15F, 0.45F, accessor, Armatures.BIPED)
                 .addProperty(ActionAnimationProperty.REMOVE_DELTA_MOVEMENT, true)
                 .addProperty(ActionAnimationProperty.NO_GRAVITY_TIME, TimePairList.create(-1.0F, 10.0F))
                 .addEvents(StaticAnimationProperty.ON_BEGIN_EVENTS, SimpleEvent.create(ReusableSources.PLAY_HANG_MOVE_SOUND, AnimationEvent.Side.CLIENT), SimpleEvent.create(Animations.ReusableSources.SET_TOOLS_BACK, Side.CLIENT))
@@ -1301,6 +1339,23 @@ public class ParCoolAnimations {
             BlockState state = entitypatch.getLevel().getBlockState(bp);
             SoundType soundType = state.getSoundType(entitypatch.getLevel(), bp, entitypatch.getOriginal());
             entitypatch.playSound(soundType.getHitSound(), 0, 0);
+        };
+
+        /// Lets go of the player at the speed the vault moved them, instead of stopping them for a moment
+        public static final AnimationEvent.E0 KEEP_RUNNING = (entitypatch, animation, params) -> {
+            AnimationPlayer player = entitypatch.getAnimator().getPlayerFor(null);
+
+            if (player.getElapsedTime() > VAULT_MOVE_END) {
+                TransformSheet path = entitypatch.getAnimator().getVariables().getOrDefaultSharedVariable(ActionAnimation.ACTION_ANIMATION_COORD);
+                Vec3 velocity = path.getInterpolatedTranslation(player.getElapsedTime()).toDoubleVector().subtract(path.getInterpolatedTranslation(player.getPrevElapsedTime()).toDoubleVector());
+                LivingEntity entity = entitypatch.getOriginal();
+                double grip = entity.onGround() ? entity.getBlockStateOn().getBlock().getFriction() * 0.91D : 1.0D;
+                entity.setDeltaMovement(velocity.multiply(grip, 1.0D, grip));
+            }
+        };
+
+        public static final AnimationProperty.YRotProvider VAULT_YROT = (self, entitypatch) -> {
+            return entitypatch.getAnimator().getVariables().getOrDefaultSharedVariable(VAULT_Y_ROT);
         };
 
         /// Scale down the player in corner wall movement
