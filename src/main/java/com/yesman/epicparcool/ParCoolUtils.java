@@ -7,10 +7,14 @@ import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
 import com.alrex.parcool.client.input.ParCoolKeyBinds;
+import com.alrex.parcool.common.Parkourability;
+import com.alrex.parcool.common.action.ParCoolActions;
 import com.alrex.parcool.common.action.impl.HangDown;
+import com.alrex.parcool.common.action.impl.Vault;
 import com.alrex.parcool.util.VectorUtil;
 import com.yesman.epicparcool.animations.ParCoolAnimations;
 import com.yesman.epicparcool.mixin.ParCoolMixinHangDownAccessor;
+import com.yesman.epicparcool.mixin.ParCoolMixinVaultAccessor;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,6 +23,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -34,15 +39,27 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import yesman.epicfight.api.animation.AnimationManager.AnimationAccessor;
+import yesman.epicfight.api.animation.Keyframe;
+import yesman.epicfight.api.animation.property.AnimationProperty.ActionAnimationProperty;
 import yesman.epicfight.api.animation.types.ActionAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.utils.ParseUtil;
 import yesman.epicfight.api.utils.math.MathUtils;
+import yesman.epicfight.main.EpicFightSharedConstants;
+import yesman.epicfight.network.EpicFightNetworkManager;
+import yesman.epicfight.network.client.CPAnimatorControl;
+import yesman.epicfight.network.common.AnimatorControlPacket;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch;
 
 public class ParCoolUtils {
+	/// How far below a bar ParCool holds the head of the player.
+	private static final double HANG_DOWN_GAP = 0.09D;
+	/// How far ahead a vault looks for the obstacle.
+	private static final double VAULT_REACH = 4.0D;
+
 	public static float idealYRotForHanging(HangDown action, Player player) {
 		Vec3 bodyVec = VectorUtil.fromYawDegree(player.yBodyRot).normalize();
 		Vec3 lookVec = player.getLookAngle();
@@ -71,7 +88,6 @@ public class ParCoolUtils {
 
 		return playerpatch != null
 			&& playerpatch.isEpicFightMode()
-			&& playerpatch.getEntityState().inaction()
 			&& playerpatch.getAnimator().getPlayerFor(null).getRealAnimation().get() instanceof ActionAnimation;
 	}
 
@@ -102,6 +118,57 @@ public class ParCoolUtils {
 	public static BarAxis getHangingBarAxis(HangDown action) {
 		Object axis = ((ParCoolMixinHangDownAccessor)action).getHangingBarAxis().get();
 		return axis == null ? null : BarAxis.valueOf(((Enum<?>)axis).name());
+	}
+
+	/// Where a bar grabbing animation has to happen for the player to end up at the height ParCool holds them.
+	@Nullable
+	public static Vec3 getHangingOrigin(LivingEntityPatch<?> entitypatch, AssetAccessor<? extends StaticAnimation> animation) {
+		if (!(entitypatch.getOriginal() instanceof Player player)) {
+			return null;
+		}
+
+		HangDown action = Parkourability.get(player).get(ParCoolActions.HANG_DOWN);
+		BlockPos bar = ((ParCoolMixinHangDownAccessor)action).getHangingPos();
+		BarAxis axis = getHangingBarAxis(action);
+
+		if (bar == null || axis == null) {
+			return null;
+		}
+
+		AABB standing = player.getLocalBoundsForPose(Pose.STANDING).move(player.position()).deflate(0.001D, 0.0D, 0.001D);
+		double distanceToBar = Entity.collideBoundingBox(player, new Vec3(0.0D, 1.0D, 0.0D), standing, player.level(), List.of()).y;
+		int destination = animation.get().getProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX).orElse(0);
+		double y = player.getY() + distanceToBar - HANG_DOWN_GAP - animation.get().getCoord().getKeyframes()[destination].transform().translation().y;
+
+		return axis == BarAxis.X ? new Vec3(player.getX(), y, bar.getZ() + 0.5D) : new Vec3(bar.getX() + 0.5D, y, player.getZ());
+	}
+
+	/// Plays an animation without waiting for the answer of the server, during which the player would keep falling or running.
+	public static void playAnimationAtOnce(PlayerPatch<?> playerpatch, AssetAccessor<? extends StaticAnimation> animation, float transitionTimeModifier) {
+		playerpatch.getAnimator().playAnimation(animation, transitionTimeModifier);
+		EpicFightNetworkManager.sendToServer(new CPAnimatorControl(AnimatorControlPacket.Action.PLAY, animation, transitionTimeModifier, false, false, false));
+	}
+
+	/// Plays a vault animation over the obstacle, reaching it at the speed the player runs.
+	public static void playVaultAnimation(PlayerPatch<?> playerpatch, Vault action, AssetAccessor<? extends StaticAnimation> animation) {
+		Player player = playerpatch.getOriginal();
+		Vec3 movement = new Vec3(player.getX() - player.xo, 0.0D, player.getZ() - player.zo);
+		Vec3 direction = movement.normalize();
+		Vec3 reach = direction.scale(VAULT_REACH);
+		AABB body = player.getBoundingBox();
+		double radius = body.getXsize() * 0.25D;
+		Vec3 free = Entity.collideBoundingBox(player, reach, body.deflate(radius, 0.0D, radius).move(0.0D, player.maxUpStep(), 0.0D), player.level(), List.of());
+		double progress = Math.min(Math.abs(reach.x) < 1.0E-4D ? 1.0D : free.x / reach.x, Math.abs(reach.z) < 1.0E-4D ? 1.0D : free.z / reach.z);
+		Keyframe landing = animation.get().getCoord().getKeyframes()[animation.get().getProperty(ActionAnimationProperty.COORD_DEST_KEYFRAME_INDEX).orElse(0)];
+		double landingTicks = landing.time() / EpicFightSharedConstants.A_TICK;
+		double remaining = progress * VAULT_REACH + radius + 0.5D - landing.transform().translation().z;
+		int runUpTicks = Mth.clamp((int)Math.round(remaining / movement.length() - landingTicks), 1, 4);
+		float yRot = (float)Mth.wrapDegrees(MathUtils.getYRotOfVector(direction));
+
+		playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.VAULT_Y_ROT, yRot);
+		playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.VAULT_DESTINATION, player.position().add(direction.scale(progress * VAULT_REACH + radius + 0.5D)).add(0.0D, ((ParCoolMixinVaultAccessor)action).getVaultHeight(), 0.0D));
+		playerpatch.setModelYRot(yRot, true);
+		playAnimationAtOnce(playerpatch, animation, runUpTicks * EpicFightSharedConstants.A_TICK);
 	}
 
 	@SuppressWarnings("incomplete-switch")
@@ -571,7 +638,7 @@ public class ParCoolUtils {
 			playerpatch.setModelYRot(destYRot, true);
 			playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLIFF_Y_ROT, destYRot);
 			playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLING_TYPE, clingType);
-			playerpatch.playAnimationSynchronized(startAnimation, 0.0F);
+			playAnimationAtOnce(playerpatch, startAnimation, 0.0F);
 		}
 		case MOVE_LEFT, MOVE_RIGHT -> {
 			ClingType currentDirection = playerpatch.getAnimator().getVariables().getOrDefaultSharedVariable(ParCoolAnimations.CLING_TYPE);
@@ -589,7 +656,7 @@ public class ParCoolUtils {
 				
 				if (world.noCollision(playerpatch.getOriginal().getBoundingBox().contract(0.1D, 0, 0.1D).move(moveVec))) {
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLING_TYPE, ClingType.STRAIGHT);
-					playerpatch.playAnimationSynchronized(cornerMoveAnimation, 0.0F);
+					playAnimationAtOnce(playerpatch, cornerMoveAnimation, 0.0F);
 				} else {
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLIFF_Y_ROT, currentYRot);
 				}
@@ -608,7 +675,7 @@ public class ParCoolUtils {
 				
 				if (world.noCollision(playerpatch.getOriginal().getBoundingBox().contract(0.1D, 0, 0.1D).move(moveVec))) {
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLING_TYPE, ClingType.STRAIGHT);
-					playerpatch.playAnimationSynchronized(cornerMoveAnimation, 0.0F);
+					playAnimationAtOnce(playerpatch, cornerMoveAnimation, 0.0F);
 				} else {
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLIFF_Y_ROT, currentYRot);
 				}
@@ -642,7 +709,7 @@ public class ParCoolUtils {
 					playerpatch.getAnimator().getVariables().put(ParCoolAnimations.CLIFF_START_Y_ROT, cornerMoveAnimation, playerpatch.getYRot());
 					playerpatch.getAnimator().getVariables().put(ParCoolAnimations.CLIFF_DEST_Y_ROT, cornerMoveAnimation, moveYRot);
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLIFF_Y_ROT, visualYRot);
-					playerpatch.playAnimationSynchronized(cornerMoveAnimation, 0.0F);
+					playAnimationAtOnce(playerpatch, cornerMoveAnimation, 0.0F);
 				}
 				case OUTER_CORNER -> {
 					AnimationAccessor<? extends ActionAnimation> cornerMoveAnimation = (moveType == WallMoveType.MOVE_LEFT ? ParCoolAnimations.BIPED_CLING_MOVE_LEFT_OUTER_CORNER1 : ParCoolAnimations.BIPED_CLING_MOVE_RIGHT_OUTER_CORNER1);
@@ -652,11 +719,11 @@ public class ParCoolUtils {
 					playerpatch.getAnimator().getVariables().put(ParCoolAnimations.CLIFF_START_Y_ROT, cornerMoveAnimation, playerpatch.getYRot());
 					playerpatch.getAnimator().getVariables().put(ParCoolAnimations.CLIFF_DEST_Y_ROT, cornerMoveAnimation, playerpatch.getYRot());
 					playerpatch.getAnimator().getVariables().putSharedVariable(ParCoolAnimations.CLIFF_Y_ROT, visualYRot);
-					playerpatch.playAnimationSynchronized(cornerMoveAnimation, 0.0F);
+					playAnimationAtOnce(playerpatch, cornerMoveAnimation, 0.0F);
 				}
 				case STRAIGHT -> {
 					AnimationAccessor<? extends ActionAnimation> moveAnimation = (moveType == WallMoveType.MOVE_LEFT ? ParCoolAnimations.BIPED_CLING_MOVE_LEFT : ParCoolAnimations.BIPED_CLING_MOVE_RIGHT);
-					playerpatch.playAnimationSynchronized(moveAnimation, 0.0F);
+					playAnimationAtOnce(playerpatch, moveAnimation, 0.0F);
 				}
 				}
 			}

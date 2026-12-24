@@ -99,26 +99,14 @@ public class ParCoolEvents {
         PARCOOL_ACTION_START_MAPPING.put(Vault.class, (playerpatch, startEvent) -> {
             Object vaultType = ((ParCoolMixinVaultAccessor)startEvent.getAction()).getVaultType().get();
 
-            if (vaultType == null) {
-                return ParCoolAnimations.BIPED_VAULT_FORWARD;
-            }
+            ParCoolUtils.playVaultAnimation(playerpatch, (Vault)startEvent.getAction(), switch (vaultType == null ? "FORWARD" : ((Enum<?>)vaultType).name()) {
+                case "FORWARD" -> ParCoolAnimations.BIPED_VAULT_FORWARD;
+                case "LEFT" -> ParCoolAnimations.BIPED_VAULT_LEFT;
+                case "RIGHT" -> ParCoolAnimations.BIPED_VAULT_RIGHT;
+                default -> throw new UnsupportedOperationException("Invalid animation type");
+            });
 
-            String type = ((Enum<?>)vaultType).name();
-
-            switch (type) {
-            case "FORWARD" -> {
-                return ParCoolAnimations.BIPED_VAULT_FORWARD;
-            }
-            case "LEFT" -> {
-                return ParCoolAnimations.BIPED_VAULT_LEFT;
-            }
-            case "RIGHT" -> {
-                return ParCoolAnimations.BIPED_VAULT_RIGHT;
-            }
-            default -> {
-                throw new UnsupportedOperationException("Invalid animation type");
-            }
-            }
+            return null;
         });
 
         PARCOOL_ACTION_START_MAPPING.put(ClimbUp.class, (playerpatch, startEvent) -> {
@@ -191,7 +179,7 @@ public class ParCoolEvents {
 
                         playerpatch.getAnimator().getVariables().put(ParCoolAnimations.JUMP_DIRECTION, ParCoolAnimations.BIPED_WALL_JUMP_LEFT_START, jumpDirection);
                         playerpatch.getAnimator().getVariables().put(ParCoolAnimations.WALL_DIRECTION, ParCoolAnimations.BIPED_WALL_JUMP_LEFT_START, wallDirection);
-                        playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_WALL_JUMP_LEFT_START, 0.0F);
+                        ParCoolUtils.playAnimationAtOnce(playerpatch, ParCoolAnimations.BIPED_WALL_JUMP_LEFT_START, 0.0F);
                     }
                     case 2 -> {
                         playerpatch.getAnimator().getVariables().getSharedVariable(ParCoolAnimations.CLIFF_Y_ROT).ifPresent((yRot) -> {
@@ -200,7 +188,7 @@ public class ParCoolEvents {
 
                         playerpatch.getAnimator().getVariables().put(ParCoolAnimations.JUMP_DIRECTION, ParCoolAnimations.BIPED_WALL_JUMP_RIGHT_START, jumpDirection);
                         playerpatch.getAnimator().getVariables().put(ParCoolAnimations.WALL_DIRECTION, ParCoolAnimations.BIPED_WALL_JUMP_RIGHT_START, wallDirection);
-                        playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_WALL_JUMP_RIGHT_START, 0.0F);
+                        ParCoolUtils.playAnimationAtOnce(playerpatch, ParCoolAnimations.BIPED_WALL_JUMP_RIGHT_START, 0.0F);
                     }
                     default -> {
                         throw new UnsupportedOperationException("No matching wall jump animation type " + animType);
@@ -312,7 +300,7 @@ public class ParCoolEvents {
             AssetAccessor<? extends StaticAnimation> animation = PARCOOL_ACTION_START_MAPPING.get(event.getAction().getClass()).apply(entitypatch, event);
 
             if (animation != null) {
-                entitypatch.playAnimationSynchronized(animation, 0.0F);
+                ParCoolUtils.playAnimationAtOnce(entitypatch, animation, 0.0F);
             }
         }
 
@@ -332,9 +320,9 @@ public class ParCoolEvents {
 
             if (playerpatch != null && playerpatch.isEpicFightMode()) {
                 if (ParCoolUtils.isOrthogonalToBar(hangDown)) {
-                    playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_JUMP_FROM_BAR_START_ORTHOGONAL, 0.0F);
+                    ParCoolUtils.playAnimationAtOnce(playerpatch, ParCoolAnimations.BIPED_JUMP_FROM_BAR_START_ORTHOGONAL, 0.0F);
                 } else {
-                    playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_JUMP_FROM_BAR_START, 0.0F);
+                    ParCoolUtils.playAnimationAtOnce(playerpatch, ParCoolAnimations.BIPED_JUMP_FROM_BAR_START, 0.0F);
                 }
             }
         }
@@ -354,7 +342,7 @@ public class ParCoolEvents {
             PlayerPatch<?> playerpatch = EpicFightCapabilities.getEntityPatch(event.getPlayer(), PlayerPatch.class);
 
             if (playerpatch != null && playerpatch.isEpicFightMode()) {
-                playerpatch.playAnimationSynchronized(ParCoolAnimations.BIPED_CAT_LEAP, 0.0F);
+                ParCoolUtils.playAnimationAtOnce(playerpatch, ParCoolAnimations.BIPED_CAT_LEAP, 0.0F);
             }
         }
     }

@@ -305,7 +305,7 @@ public class ParCoolClientEvents {
 						Vec3 hangDownDest = ParCoolUtils.getHangableBars(playerpatch.getOriginal(), simulatedMove);
 						
 						if (hangDownDest != null) {
-							playerpatch.playAnimationSynchronized(animationAccessor, 0.0F);
+							ParCoolUtils.playAnimationAtOnce(playerpatch, animationAccessor, 0.0F);
 						}
 					}
 				}
