@@ -140,7 +140,7 @@ publishMods {
 
     dryRun = providers.gradleProperty("publishDryRun").map { it.toBoolean() }.orElse(false)
     type = STABLE
-    displayName = version.toString()
+    displayName = "Epic ParCool $mod_version"
     modLoaders.add("forge")
     file = tasks.named<org.gradle.jvm.tasks.Jar>("reobfJar").flatMap { it.archiveFile }
     additionalFiles.from(tasks.named("sourcesJar"))
