@@ -1,0 +1,18 @@
+[versions]
+minecraft = "1.21.1"
+parchment = "2024.11.17"
+neoforge = "21.1.268"
+
+epicfight = "21.18.0-mc1.21.1-neoforge"
+parcool = "1.21.1-4.0.2.0"
+
+moddevgradle = "2.0.134"
+modPublish = "1.1.0"
+
+[libraries]
+epicfight = { module = "maven.modrinth:epic-fight", version.ref = "epicfight" }
+parcool = { module = "maven.modrinth:parcool", version.ref = "parcool" }
+
+[plugins]
+moddevgradle = { id = "net.neoforged.moddev", version.ref = "moddevgradle" }
+publisher = { id = "me.modmuss50.mod-publish-plugin", version.ref = "modPublish" }

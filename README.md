@@ -1,25 +1,29 @@
+# Epic ParCool
 
-Installation information
-=======
+The official addon that makes [Epic Fight](https://github.com/Antikythera-Studios/epicfight) and [ParCool!](https://github.com/alRex-U/ParCool) work together. ParCool's moves get their own Epic Fight animations in battle mode, and both mods can share one stamina bar.
 
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+[CurseForge](https://www.curseforge.com/minecraft/mc-mods/official-epic-fight-x-parcool) | [Modrinth](https://modrinth.com/mod/official-epic-x-parcool) | [Discord](https://discord.com/invite/NbAJwj8RHg)
 
-Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
+## Requirements
 
-If at any point you are missing libraries in your IDE, or you've run into problems you can
-run `gradlew --refresh-dependencies` to refresh the local cache. `gradlew clean` to reset everything 
-{this does not affect your code} and then start the process again.
+| Minecraft | Mod loader | Epic Fight | ParCool |
+|-----------|------------|------------|---------|
+| 1.21.1 | NeoForge 21.1.248+ | 21.18.0+ | 4.0.2.0+ |
+| 1.20.1 | Forge 47+ | 20.15.5+ | 4.0.2.0+ |
 
-Mapping Names:
-============
-By default, the MDK is configured to use the official mapping names from Mojang for methods and fields 
-in the Minecraft codebase. These names are covered by a specific license. All modders should be aware of this
-license. For the latest license text, refer to the mapping file itself, or the reference copy here:
-https://github.com/NeoForged/NeoForm/blob/main/Mojang.md
+## Choosing the stamina source
 
-Additional Resources: 
-==========
-Community Documentation: https://docs.neoforged.net/  
-NeoForged Discord: https://discord.neoforged.net/
+Open your world, then go to **Mods > Epic ParCool > Config**. On a dedicated server, change `stamina_type` in `config/parcool-server.toml`.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## License
+
+The code is licensed under the [GNU LGPL v3.0](LICENSE). The assets are [all rights reserved](LICENSE-ASSETS).
+
+## Credits
+
+- alRex_U, the author of ParCool!
+- Yonchi Chikito, the animation contributor
